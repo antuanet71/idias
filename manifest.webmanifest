@@ -1,6 +1,6 @@
 {
-  "name": "Mis ideas",
-  "short_name": "Ideas",
+  "name": "iDS",
+  "short_name": "iDS",
   "description": "Dicta una idea y se guarda en tu hoja de Google",
   "lang": "es",
   "start_url": "./index.html",

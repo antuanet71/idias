@@ -1,7 +1,7 @@
 // Mis ideas · guarda la app para que abra al instante y sin conexión.
 // Las ideas no pasan por aquí: van directas a tu script.
-const CACHE = 'mis-ideas-v1';
-const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'ids-v2';
+const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));

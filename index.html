@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mis ideas</title>
+<title>iDS</title>
+<meta name="application-name" content="iDS">
+<meta name="apple-mobile-web-app-title" content="iDS">
 <meta name="theme-color" content="#E0C8FE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#2E1C41" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -80,7 +82,7 @@
 <div class="envoltorio">
   <header>
     <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true"><path fill="var(--acento)" d="M24 4a14 14 0 0 1 8.4 25.2c-1.6 1.2-2.4 2.8-2.4 4.8v1H18v-1c0-2-.8-3.6-2.4-4.8A14 14 0 0 1 24 4z"/><path fill="var(--suave)" d="M18 37h12v3a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3z"/></svg>
-    <h1>Mis ideas</h1>
+    <h1>iDS</h1>
     <button class="icono-btn" id="btnRecargar" aria-label="Actualizar lista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
     <button class="icono-btn" id="btnAjustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
   </header>
@@ -186,8 +188,9 @@
   function encolar(texto) { const q = pendientes(); q.push({ texto, cuando: Date.now() }); escribir('ideas.pendientes', q); pintar(); }
   let enviando = false;
   async function enviarPendientes() {
-    if (enviando || !configurada()) return;
+    if (enviando) return;
     const q = pendientes(); if (!q.length) return;
+    if (!configurada()) { aviso('Conecta la app con tu hoja en Ajustes para enviar las ideas'); return; }
     enviando = true;
     try {
       while (q.length) {
@@ -196,7 +199,7 @@
         q.shift(); escribir('ideas.pendientes', q);
       }
       aviso(''); toast('Ideas pendientes guardadas'); cargar();
-    } catch (e) { if (!e.red) { aviso(e.message); } }
+    } catch (e) { aviso(e.red ? (navigator.onLine ? 'No conecto con tu script: revisa que la implementación sea para «Cualquier usuario»' : 'Sin conexión: se enviarán al volver') : e.message); }
     finally { enviando = false; }
   }
   addEventListener('online', enviarPendientes);
