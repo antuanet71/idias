@@ -66,7 +66,13 @@
   .idea .meta { color: var(--tenue); font-size: 13px; margin-top: 6px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .veces { background: var(--caja); color: var(--tinta); border-radius: 999px; padding: 1px 8px; font-weight: 600; }
   .anadidos { margin-top: 10px; border-top: 1px dashed var(--linea); padding-top: 8px; font-size: 15px; color: var(--suave); white-space: pre-wrap; }
-  .acciones-idea { margin-top: 10px; display: flex; gap: 8px; }
+  .acciones-idea { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .idea.editando { border: 2px solid var(--acento); cursor: default; }
+  .campo { display: block; margin-bottom: 10px; }
+  .campo span { display: block; font-size: 13px; font-weight: 600; color: var(--suave); margin-bottom: 4px; }
+  .campo textarea, .campo input { width: 100%; border: 1px solid var(--linea); background: var(--fondo); color: var(--tinta); border-radius: 12px; padding: 10px 12px; font: inherit; resize: none; overflow: hidden; }
+  .campo textarea:first-of-type { font-size: 17px; }
+  .campo textarea:focus, .campo input:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
   .vacio { text-align: center; color: var(--suave); padding: 32px 8px; }
   .aviso { color: var(--aviso); font-size: 15px; margin-top: 8px; }
   .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--tinta); color: var(--fondo); padding: 10px 18px; border-radius: 999px; font-size: 15px; max-width: 90vw; box-shadow: 0 4px 16px #0003; }
@@ -132,6 +138,7 @@
   <div class="temas" id="temas" role="toolbar" aria-label="Temas"></div>
   <div class="resumen"><span id="resumen"></span><button class="boton oculto" id="btnOrganizar" style="min-height:36px;padding:6px 14px">Organizar</button></div>
   <div id="lista"></div>
+  <datalist id="listaTemas"></datalist>
 </div>
 <div class="toast oculto" id="toast" role="status"></div>
 
@@ -355,7 +362,8 @@
     if (!configurada()) { pintar(); return; }
     try {
       const r = comprobar(await api('listar'));
-      ideas = r.ideas || []; hayIA = !!r.ia; escribir('ideas.copia', ideas.slice(0, 500)); aviso(''); pintar();
+      ideas = r.ideas || []; hayIA = !!r.ia; escribir('ideas.copia', ideas.slice(0, 500)); aviso('');
+      if (!document.querySelector('.idea.editando')) pintar();   // no pisar lo que estás escribiendo
     } catch (e) { if (!e.red) { aviso(e.message); if (e.clave) abrirAjustes(); } pintar(); }
   }
   $('btnRecargar').onclick = () => { cargar(); enviarPendientes(); };
@@ -368,6 +376,8 @@
     ideas.forEach(i => { const t = i.tema || 'Sin tema'; cuenta[t] = (cuenta[t] || 0) + 1; });
     const temas = Object.keys(cuenta).sort((a, b) => (a === 'Sin tema') - (b === 'Sin tema') || cuenta[b] - cuenta[a]);
     if (temaElegido !== 'Todas' && !cuenta[temaElegido]) temaElegido = 'Todas';
+    const dl = $('listaTemas'); dl.textContent = '';
+    temas.filter(t => t !== 'Sin tema').forEach(t => { const o = document.createElement('option'); o.value = t; dl.appendChild(o); });
     const cont = $('temas'); cont.textContent = '';
     ['Todas', ...temas].forEach(t => {
       const b = document.createElement('button'); b.className = 'chip'; b.type = 'button';
@@ -400,27 +410,64 @@
 
   function tarjeta(i) {
     const id = i.fila + '|' + i.idea;
-    const el = document.createElement('div'); el.className = 'idea'; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-expanded', String(abierta === id));
+    if (abierta === id) return editor(i);
+    const el = document.createElement('div'); el.className = 'idea'; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-expanded', 'false');
     const tx = document.createElement('div'); tx.className = 'texto'; tx.textContent = i.idea; el.appendChild(tx);
     const meta = document.createElement('div'); meta.className = 'meta';
     const f = document.createElement('span'); f.textContent = fechaBonita(i.fecha).replace(/^el /, ''); meta.appendChild(f);
     if (i.tema && temaElegido !== 'Todas') { const t = document.createElement('span'); t.textContent = i.tema; meta.appendChild(t); }
     if (i.veces > 1) { const v = document.createElement('span'); v.className = 'veces'; v.textContent = '×' + i.veces; v.title = 'La has anotado ' + i.veces + ' veces'; meta.appendChild(v); }
     el.appendChild(meta);
-    if (abierta === id) {
-      if (i.anadidos) { const a = document.createElement('div'); a.className = 'anadidos'; a.textContent = i.anadidos; el.appendChild(a); }
-      const acc = document.createElement('div'); acc.className = 'acciones-idea';
-      const borrar = document.createElement('button'); borrar.className = 'boton'; borrar.textContent = 'Borrar';
-      borrar.onclick = async ev => {
-        ev.stopPropagation();
-        if (borrar.dataset.seguro !== '1') { borrar.dataset.seguro = '1'; borrar.textContent = '¿Seguro? Toca otra vez'; return; }
-        try { comprobar(await api('borrar', { fila: i.fila, idea: i.idea })); toast('Borrada'); abierta = null; cargar(); }
-        catch (e) { aviso(e.red ? 'Sin conexión' : e.message); }
-      };
-      acc.appendChild(borrar); el.appendChild(acc);
-    }
-    const alternar = () => { abierta = abierta === id ? null : id; pintar(); };
-    el.onclick = alternar; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } };
+    const abrir = () => { abierta = id; pintar(); const t = document.querySelector('.idea.editando textarea'); t && t.focus({ preventScroll: true }); };
+    el.onclick = abrir; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } };
+    return el;
+  }
+
+  // Tarjeta abierta: el texto, el tema y lo añadido se editan en el sitio.
+  const crecer = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+  function editor(i) {
+    const el = document.createElement('div'); el.className = 'idea editando';
+    const campo = (etiqueta, nodo) => { const l = document.createElement('label'); l.className = 'campo'; const s = document.createElement('span'); s.textContent = etiqueta; l.append(s, nodo); return l; };
+    const texto = document.createElement('textarea'); texto.value = i.idea; texto.rows = 2; texto.maxLength = 2000;
+    const tema = document.createElement('input'); tema.value = i.tema || ''; tema.maxLength = 40; tema.setAttribute('list', 'listaTemas'); tema.placeholder = 'Sin tema';
+    const anadidos = document.createElement('textarea'); anadidos.value = i.anadidos || ''; anadidos.rows = 2; anadidos.placeholder = 'Notas que has ido sumando';
+    el.append(campo('Idea', texto), campo('Tema', tema), campo('Añadidos', anadidos));
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = 'Anotada ' + fechaBonita(i.fecha) + (i.veces > 1 ? ' · ×' + i.veces : '');
+    el.appendChild(meta);
+
+    const acc = document.createElement('div'); acc.className = 'acciones-idea';
+    const guardar = document.createElement('button'); guardar.className = 'boton principal'; guardar.textContent = 'Guardar';
+    const cerrar = document.createElement('button'); cerrar.className = 'boton'; cerrar.textContent = 'Cerrar';
+    const borrar = document.createElement('button'); borrar.className = 'boton'; borrar.textContent = 'Borrar'; borrar.style.marginLeft = 'auto';
+    acc.append(guardar, cerrar, borrar); el.appendChild(acc);
+
+    const cambiada = () => texto.value.trim() !== i.idea || tema.value.trim() !== (i.tema || '') || anadidos.value.trim() !== (i.anadidos || '').trim();
+    const marcar = () => { guardar.disabled = !cambiada() || !texto.value.trim(); guardar.style.opacity = guardar.disabled ? .5 : 1; };
+    [texto, anadidos].forEach(t => { t.addEventListener('input', () => { crecer(t); marcar(); }); requestAnimationFrame(() => crecer(t)); });
+    tema.addEventListener('input', marcar); marcar();
+
+    guardar.onclick = async () => {
+      if (guardar.disabled) return;
+      guardar.disabled = true; guardar.textContent = 'Guardando…';
+      try {
+        const r = comprobar(await api('editar', { fila: i.fila, idea: i.idea, nuevo: texto.value, tema: tema.value, anadidos: anadidos.value }));
+        Object.assign(i, r.idea); escribir('ideas.copia', ideas.slice(0, 500));
+        abierta = null; toast('Cambios guardados'); pintar();
+      } catch (e) {
+        aviso(e.red ? 'Sin conexión: no se ha guardado el cambio' : e.message === 'Acción desconocida' ? 'Para editar, actualiza el script (Codigo.gs) y haz una nueva versión de la implementación' : e.message);
+        guardar.textContent = 'Guardar'; marcar();
+      }
+    };
+    cerrar.onclick = () => {
+      if (cambiada() && cerrar.dataset.seguro !== '1') { cerrar.dataset.seguro = '1'; cerrar.textContent = 'Perder cambios'; return; }
+      abierta = null; pintar();
+    };
+    borrar.onclick = async () => {
+      if (borrar.dataset.seguro !== '1') { borrar.dataset.seguro = '1'; borrar.textContent = '¿Seguro? Toca otra vez'; return; }
+      try { comprobar(await api('borrar', { fila: i.fila, idea: i.idea })); toast('Borrada'); abierta = null; cargar(); }
+      catch (e) { aviso(e.red ? 'Sin conexión' : e.message); }
+    };
     return el;
   }
 
@@ -439,7 +486,7 @@
   /* ───────── Arranque: escuchar al abrir ───────── */
   async function escucharAlAbrir() {
     if (cfg.auto === false || escuchando || ocupado || propuesta || temporizador || !Reco) return;
-    if (!$('ajustes').classList.contains('oculto')) return;
+    if (!$('ajustes').classList.contains('oculto') || document.querySelector('.idea.editando')) return;
     acumulado = ''; pintarTranscrito(); mostrarRevision(false);
     empezar('idea');
   }
